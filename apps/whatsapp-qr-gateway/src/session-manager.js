@@ -190,6 +190,7 @@ export async function startSession(id, orgId) {
         session.status = "QR_READY";
         session.qrDataUrl = await QRCode.toDataURL(update.qr, { margin: 1, width: 320 });
         session.qrExpiresAt = new Date(Date.now() + 55_000).toISOString();
+        logger.info({ connectionId: id }, "qr_ready_generated");
         await notify(session, "QR_READY", {}, String(Date.now()));
       }
       if (update.connection === "open") {
@@ -202,8 +203,16 @@ export async function startSession(id, orgId) {
       }
       if (update.connection === "close") {
         clearConnectionWatchdog(session);
-        const code = new Boom(update.lastDisconnect?.error).output.statusCode;
+        const disconnectError = update.lastDisconnect?.error;
+        const code = new Boom(disconnectError).output.statusCode;
         const loggedOut = code === DisconnectReason.loggedOut;
+        logger.warn({
+          connectionId: id,
+          code,
+          loggedOut,
+          restartRequired: code === DisconnectReason.restartRequired,
+          error: disconnectError?.message || null,
+        }, "connection_closed_diagnostic");
         session.status = loggedOut ? "LOGGED_OUT" : "DISCONNECTED";
         // Reconnection must not depend on the API callback being available.
         if (loggedOut || session.intentionalLogout) {

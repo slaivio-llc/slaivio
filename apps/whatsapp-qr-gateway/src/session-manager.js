@@ -1,5 +1,5 @@
 import makeWASocket, {
-  DisconnectReason, downloadMediaMessage, extractMessageContent, getContentType,
+  Browsers, DisconnectReason, downloadMediaMessage, extractMessageContent, getContentType,
   isJidNewsletter, isJidStatusBroadcast, jidNormalizedUser,
 } from "@whiskeysockets/baileys";
 import { Boom } from "@hapi/boom";
@@ -148,7 +148,7 @@ export async function startSession(id, orgId) {
     auth = await createPostgresAuthState(id);
     socket = makeWASocket({ auth: auth.state, printQRInTerminal: false, markOnlineOnConnect: false,
       syncFullHistory: false, generateHighQualityLinkPreview: false, logger: logger.child({ connectionId: id }),
-      browser: ["SLAIVIO", "Chrome", "1.0.0"] });
+      browser: Browsers.ubuntu("Chrome") });
   } catch (error) {
     session.starting = false;
     session.status = "DISCONNECTED";

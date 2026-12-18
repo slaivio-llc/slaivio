@@ -53,6 +53,25 @@ def test_router_normalizes_list_provider_content(monkeypatch):
     assert result == {'kind': 'KNOWLEDGE', 'query': 'tarif Chine Kinshasa'}
 
 
+def test_router_lets_ai_judge_latest_greeting_over_older_business_context(monkeypatch):
+    captured = {}
+
+    def generate(_settings, system_prompt, user_message, **_kwargs):
+        captured.update(system_prompt=system_prompt, user_message=user_message)
+        return {'success': True, 'content': 'SOCIAL_RESPONSE|Salut ! Ravi de vous lire. Comment puis-je vous aider ?'}
+
+    monkeypatch.setattr(service, '_provider_response', generate)
+    result = service._route_customer_message(
+        {}, 'Salut l’agence', organization_name='Agence Test', style='WARM',
+        recent_messages=[{'direction': 'inbound', 'text_body': 'Combien coûte le transport ?'}],
+    )
+
+    assert result == {'kind': 'SOCIAL', 'response': 'Salut ! Ravi de vous lire. Comment puis-je vous aider ?'}
+    assert 'Priorise le dernier message' in captured['system_prompt']
+    assert 'Combien coûte le transport ?' in captured['user_message']
+    assert 'Salut l’agence' in captured['user_message']
+
+
 def test_contextual_router_receives_previous_route(monkeypatch):
     captured = {}
 

@@ -186,10 +186,8 @@ def search(org_id, query, channel, language="FR", workspace_id=None, limit=8):
     scope = "('CLIENT','BOTH')" if channel in ("CLIENT","WHATSAPP") else "('INTERNAL','BOTH')"
     audience = "PUBLIC" if channel in ("CLIENT","WHATSAPP") else None
     terms = _search_terms(query)
-    if not terms:
-        return []
     web_query = " OR ".join(terms)
-    params={"o":org_id,"q":query,"terms":terms,"web_query":web_query,"term_count":len(terms),"lang":language.upper(),"w":workspace_id,"limit":min(limit,20),"aud":audience}
+    params={"o":org_id,"q":query,"terms":terms,"web_query":web_query,"term_count":max(1,len(terms)),"lang":language.upper(),"w":workspace_id,"limit":min(limit,20),"aud":audience}
     sql=f"""
       select e.id,e.reference,e.title,e.category,e.content,e.source_type,
              e.source_entity_type,e.source_entity_id,e.updated_at,
@@ -198,14 +196,27 @@ def search(org_id, query, channel, language="FR", workspace_id=None, limit=8):
                  to_tsvector('simple',coalesce(e.title,'')||' '||coalesce(e.content,'')),
                  websearch_to_tsquery('simple',:web_query)
                ),
-               matches.matched_terms::float / :term_count
+               (matches.exact_terms + matches.fuzzy_terms * 0.65)::float / :term_count
              ) rank,
              matches.matched_terms
       from knowledge_entries e
       cross join lateral (
-        select count(distinct token)::int matched_terms
+        select count(distinct token) filter(where token_matches.exact_match)::int exact_terms,
+               count(distinct token) filter(where token_matches.fuzzy_match and not token_matches.exact_match)::int fuzzy_terms,
+               count(distinct token) filter(where token_matches.exact_match or token_matches.fuzzy_match)::int matched_terms
         from unnest(cast(:terms as text[])) token
-        where (coalesce(e.title,'')||' '||coalesce(e.content,'')||' '||array_to_string(coalesce(e.tags,'{{}}')||coalesce(e.question_variants,'{{}}'),' ')) ilike '%'||token||'%'
+        cross join lateral (
+          select lower(coalesce(e.title,'')||' '||coalesce(e.content,'')||' '||
+            array_to_string(coalesce(e.tags,'{{}}')||coalesce(e.question_variants,'{{}}'),' ')) text
+        ) searchable
+        cross join lateral (
+          select exists(select 1 from regexp_split_to_table(searchable.text, '[^[:alnum:]]+') word
+                         where word ilike '%'||token||'%') exact_match,
+                 char_length(token)>=4 and exists(
+                   select 1 from regexp_split_to_table(searchable.text, '[^[:alnum:]]+') word
+                   where similarity(word,token)>=case when char_length(token)=4 then 0.5 else 0.42 end
+                 ) fuzzy_match
+        ) token_matches
       ) matches
       where e.org_id=:o and e.status='PUBLISHED' and e.ai_scope in {scope}
         and e.sensitive=false and e.language=:lang
@@ -222,7 +233,8 @@ def search(org_id, query, channel, language="FR", workspace_id=None, limit=8):
     """
     lexical=[]
     with engine.connect() as conn:
-        lexical=[_dict(r) for r in conn.execute(text(sql),params).fetchall()]
+        if terms:
+            lexical=[_dict(r) for r in conn.execute(text(sql),params).fetchall()]
         # Long imported documents are answered from the most relevant chunk,
         # never by sending the complete source document back to WhatsApp.
         for item in lexical:
@@ -235,8 +247,13 @@ def search(org_id, query, channel, language="FR", workspace_id=None, limit=8):
               limit 1
             """), {"o": org_id, "knowledge_id": item["id"], "web_query": web_query}).scalar()
             item["matched_content"] = matched or item["content"]
-    try: vector=embed_texts([query])[0]
-    except RuntimeError:return lexical
+    try:
+        vectors=embed_texts([query])
+        if not vectors:
+            return lexical
+        vector=vectors[0]
+    except Exception:
+        return lexical
     vector_literal="["+",".join(str(float(x)) for x in vector)+"]"
     with engine.connect() as conn:
         semantic=[_dict(r) for r in conn.execute(text(f"select e.id,e.reference,e.title,e.category,e.content,e.source_type,e.source_entity_type,e.source_entity_id,e.updated_at,1-(e.embedding<=>cast(:embedding as vector)) rank from knowledge_entries e where e.org_id=:o and e.status='PUBLISHED' and e.ai_scope in {scope} and e.sensitive=false and e.language=:lang and e.embedding is not null and (e.workspace_id is null or e.workspace_id=:w) and (e.effective_at is null or e.effective_at<=now()) and (e.expires_at is null or e.expires_at>now()) and (e.review_due_at is null or e.review_due_at>now()) and (:aud is null or :aud=any(e.audiences)) and 1-(e.embedding<=>cast(:embedding as vector)) >= 0.55 order by e.embedding<=>cast(:embedding as vector) limit :limit"),{**params,"embedding":vector_literal}).fetchall()]

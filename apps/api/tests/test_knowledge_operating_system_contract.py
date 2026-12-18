@@ -61,6 +61,16 @@ def test_completion_has_ocr_antivirus_vectors_live_sources_and_connectors():
         assert capability in migration+repository
 
 
+def test_customer_knowledge_search_tolerates_typos_without_relaxing_visibility():
+    repository=(ROOT/"apps/api/app/knowledge/repository.py").read_text(encoding="utf-8")
+    migration=(ROOT/"infra/sql/173_knowledge_fuzzy_search.sql").read_text(encoding="utf-8")
+    assert "create extension if not exists pg_trgm" in migration
+    assert "similarity(word,token)" in repository
+    assert "matches.fuzzy_terms * 0.65" in repository
+    for guard in ("e.status='PUBLISHED'", "e.sensitive=false", "PUBLIC", "e.org_id=:o"):
+        assert guard in repository
+
+
 def test_completion_rbac_matches_real_agency_roles():
     api=(ROOT/"apps/api/app/api/knowledge.py").read_text(encoding="utf-8")
     migration=(ROOT/"infra/sql/074_knowledge_operating_system.sql").read_text(encoding="utf-8")+(ROOT/"infra/sql/075_knowledge_completion.sql").read_text(encoding="utf-8")

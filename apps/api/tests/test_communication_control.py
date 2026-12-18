@@ -330,6 +330,22 @@ def test_social_recheck_accepts_natural_unmarked_reply_after_ai_validation(monke
     assert response == 'Bonjour ! Bienvenue chez nous. Que puis-je faire pour vous ?'
 
 
+def test_social_recheck_uses_independent_semantic_classifier_after_router_abstains(monkeypatch):
+    provider_results = iter([
+        {'success': True, 'content': 'NEEDS_KNOWLEDGE|'},
+        {'success': True, 'content': 'SOCIAL'},
+        {'success': True, 'content': 'Bonjour ! Bienvenue chez nous. Comment puis-je vous aider ?'},
+        {'success': True, 'content': 'SOCIAL'},
+    ])
+    monkeypatch.setattr(service, '_provider_response', lambda *args, **kwargs: next(provider_results))
+
+    response = service._recover_social_response(
+        {}, 'Salut', organization_name='Agence Test', style='PROFESSIONAL',
+    )
+
+    assert response == 'Bonjour ! Bienvenue chez nous. Comment puis-je vous aider ?'
+
+
 def test_unmarked_natural_answer_requires_ai_support_check(monkeypatch):
     provider_results = iter([
         {'success': True, 'content': 'KNOWLEDGE_QUERY|salutation'},

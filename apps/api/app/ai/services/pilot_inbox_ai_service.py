@@ -237,6 +237,25 @@ def _source_excerpt(item: dict, max_chars: int = 2400) -> str:
     return value[:max_chars].rsplit(" ", 1)[0].rstrip() + "…"
 
 
+def _normalize_provider_text(content) -> str:
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts = []
+        for item in content:
+            if isinstance(item, str):
+                parts.append(item)
+            elif isinstance(item, dict):
+                text = item.get("text")
+                if isinstance(text, str):
+                    parts.append(text)
+        return "".join(parts)
+    if isinstance(content, dict):
+        text = content.get("text")
+        return text if isinstance(text, str) else ""
+    return ""
+
+
 def _route_customer_message(
     settings: dict, message: str, *, organization_name: str, style: str,
     recent_messages: list[dict] | None = None,
@@ -270,7 +289,7 @@ La réponse sociale doit être humaine, brève, dans la langue du client et sans
         return {"kind": "KNOWLEDGE", "query": message}
     if not result.get("success") or not result.get("content"):
         return {"kind": "KNOWLEDGE", "query": message}
-    value = result["content"].strip().strip("`").strip()
+    value = _normalize_provider_text(result.get("content")).strip().strip("`").strip()
     if re.match(r"^HUMAN_REVIEW\s*\|", value, re.IGNORECASE):
         return {"kind": "HUMAN_REVIEW"}
     social_match = re.match(r"^SOCIAL_RESPONSE\s*\|\s*(.+)$", value, re.IGNORECASE | re.DOTALL)

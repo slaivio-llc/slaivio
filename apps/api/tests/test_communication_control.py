@@ -44,6 +44,15 @@ def test_manual_ai_actions_respect_agency_wide_disable(monkeypatch, action):
         assert result == {'status': 'skipped', 'reason': 'ai_paused'}
 
 
+def test_router_normalizes_list_provider_content(monkeypatch):
+    monkeypatch.setattr(service, '_provider_response', lambda *args, **kwargs: {
+        'success': True,
+        'content': ['KNOWLEDGE_QUERY', '|tarif Chine Kinshasa'],
+    })
+    result = service._route_customer_message({}, 'Et combien ?', organization_name='Agence', style='WARM')
+    assert result == {'kind': 'KNOWLEDGE', 'query': 'tarif Chine Kinshasa'}
+
+
 def test_contextual_router_receives_previous_route(monkeypatch):
     captured = {}
 

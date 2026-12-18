@@ -333,11 +333,36 @@ def _recover_social_response(
         return None
     value = _normalize_provider_text(result["content"]).strip().strip("`").strip()
     match = re.match(r"^SOCIAL_RESPONSE\s*\|\s*(.+)$", value, re.IGNORECASE | re.DOTALL)
-    if not match:
+    if match:
+        response = _compact_customer_reply(match.group(1), max_chars=320)
+    elif re.match(r"^NEEDS_KNOWLEDGE\s*\|", value, re.IGNORECASE):
         return None
-    response = _compact_customer_reply(match.group(1), max_chars=320)
+    else:
+        # Some providers return the requested natural reply without its label.
+        # A separate semantic check prevents a business answer being mistaken
+        # for a greeting response.
+        response = _compact_customer_reply(value, max_chars=320)
+        if not response or not _judge_social_reply(settings, message, response, history):
+            return None
     grounded, _ = _grounding_check(response, [], organization_name)
     return response if response and grounded else None
+
+
+def _judge_social_reply(settings: dict, message: str, response: str, history: str = "") -> bool:
+    prompt = (
+        "Classify whether the latest customer message is purely social and whether the proposed reply is a natural, "
+        "relevant response to it. Ignore older business topics unless the latest message clearly follows up on them. "
+        "Do not approve business facts or generic uncertainty messages as social replies. Return only SOCIAL or OTHER."
+    )
+    user = f"Recent history (context only):\n{history}\n\nLatest customer message:\n{message}\n\nProposed reply:\n{response}"
+    try:
+        result = _provider_response(settings, prompt, user, max_tokens=12)
+    except Exception:
+        return False
+    if not result.get("success") or not result.get("content"):
+        return False
+    verdict = _normalize_provider_text(result["content"]).strip().strip("`").upper()
+    return bool(re.fullmatch(r"SOCIAL[\s.!]*", verdict))
 
 
 def _judge_unmarked_reply(settings: dict, message: str, sources: str, response: str) -> bool:
@@ -359,7 +384,7 @@ def _judge_unmarked_reply(settings: dict, message: str, sources: str, response: 
     if not result.get("success") or not result.get("content"):
         return False
     verdict = _normalize_provider_text(result["content"]).strip().strip("`").upper()
-    return verdict == "SUPPORTED"
+    return bool(re.fullmatch(r"SUPPORTED[\s.!]*", verdict))
 
 
 def _safe_context_snapshot(context: dict) -> dict:

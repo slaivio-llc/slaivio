@@ -316,11 +316,25 @@ def test_no_match_rechecks_if_latest_message_is_social(monkeypatch):
     assert result['response_text'] == 'Bonjour ! Bienvenue chez nous. Que puis-je faire pour vous ?'
 
 
+def test_social_recheck_accepts_natural_unmarked_reply_after_ai_validation(monkeypatch):
+    provider_results = iter([
+        {'success': True, 'content': 'Bonjour ! Bienvenue chez nous. Que puis-je faire pour vous ?'},
+        {'success': True, 'content': 'SOCIAL.'},
+    ])
+    monkeypatch.setattr(service, '_provider_response', lambda *args, **kwargs: next(provider_results))
+
+    response = service._recover_social_response(
+        {}, 'Bonjour', organization_name='Agence Test', style='PROFESSIONAL',
+    )
+
+    assert response == 'Bonjour ! Bienvenue chez nous. Que puis-je faire pour vous ?'
+
+
 def test_unmarked_natural_answer_requires_ai_support_check(monkeypatch):
     provider_results = iter([
         {'success': True, 'content': 'KNOWLEDGE_QUERY|salutation'},
         {'success': True, 'content': 'Bonjour ! Bienvenue chez nous. Comment puis-je vous aider ?'},
-        {'success': True, 'content': 'SUPPORTED'},
+        {'success': True, 'content': 'SUPPORTED.'},
     ])
     monkeypatch.setattr(service, 'get_pilot_ai_settings', lambda _: {'enabled': True, 'auto_reply_min_confidence': 0.75})
     monkeypatch.setattr(service, 'effective_ai_mode', lambda *_: 'CONTROLLED_AUTO')

@@ -333,7 +333,7 @@ def test_social_recheck_accepts_natural_unmarked_reply_after_ai_validation(monke
 def test_social_recheck_uses_independent_semantic_classifier_after_router_abstains(monkeypatch):
     provider_results = iter([
         {'success': True, 'content': 'NEEDS_KNOWLEDGE|'},
-        {'success': True, 'content': 'SOCIAL'},
+        {'success': True, 'content': 'SOCIAL — salutation sans demande métier'},
         {'success': True, 'content': 'Bonjour ! Bienvenue chez nous. Comment puis-je vous aider ?'},
     ])
     monkeypatch.setattr(service, '_provider_response', lambda *args, **kwargs: next(provider_results))
@@ -348,7 +348,7 @@ def test_social_recheck_uses_independent_semantic_classifier_after_router_abstai
 def test_empty_knowledge_greeting_is_auto_reply_eligible_after_semantic_recovery(monkeypatch):
     provider_results = iter([
         {'success': True, 'content': 'NEEDS_KNOWLEDGE|'},
-        {'success': True, 'content': 'SOCIAL'},
+        {'success': True, 'content': 'SOCIAL — salutation sans demande métier'},
         {'success': True, 'content': 'Bonjour ! Bienvenue chez nous. Comment puis-je vous aider ?'},
     ])
     recovery_inputs = []
@@ -357,12 +357,12 @@ def test_empty_knowledge_greeting_is_auto_reply_eligible_after_semantic_recovery
     })
     monkeypatch.setattr(service, 'effective_ai_mode', lambda *_: 'CONTROLLED_AUTO')
     monkeypatch.setattr(service, 'conversation_ai_context', lambda *_: {
-        'org_id': 'agency', 'source_message': 'Salut', 'source_message_id': 'message',
+        'org_id': 'agency', 'source_message': 'Bonsoir l’agence MKF', 'source_message_id': 'message',
         'source_message_type': 'conversation', 'organization_name': 'Agence Test',
         'recent_messages': [{'direction': 'inbound', 'text_body': 'Tarif Chine Kinshasa ?'}],
     })
     monkeypatch.setattr(service, '_route_customer_message', lambda *args, **kwargs: {
-        'kind': 'KNOWLEDGE', 'query': 'Salut',
+        'kind': 'KNOWLEDGE', 'query': 'Bonsoir l’agence MKF',
     })
     def generate(_settings, _prompt, user_message, **_kwargs):
         recovery_inputs.append(user_message)
@@ -390,7 +390,7 @@ def test_empty_knowledge_greeting_is_auto_reply_eligible_after_semantic_recovery
 def test_no_reply_complaint_is_treated_as_social_without_fixed_phrase_matching(monkeypatch):
     provider_results = iter([
         {'success': True, 'content': 'NEEDS_KNOWLEDGE|'},
-        {'success': True, 'content': 'SOCIAL'},
+        {'success': True, 'content': 'SOCIAL — plainte conversationnelle sur le silence de l’agence'},
         {'success': True, 'content': 'Désolé pour cette attente. Je suis là pour vous aider ; dites-moi ce dont vous avez besoin.'},
     ])
     monkeypatch.setattr(service, '_provider_response', lambda *args, **kwargs: next(provider_results))

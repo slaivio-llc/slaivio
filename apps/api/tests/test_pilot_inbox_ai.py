@@ -4,7 +4,9 @@ import pytest
 from fastapi import HTTPException
 
 from app.ai.services import pilot_inbox_ai_service as ai_service
-from app.ai.services.pilot_inbox_ai_service import _classify, _compact_customer_reply, _grounding_check
+from app.ai.services.pilot_inbox_ai_service import (
+    _classify, _compact_customer_reply, _grounding_check, _relevant_operational_sources,
+)
 from app.api import ai_drafts
 from app.knowledge.repository import _search_terms
 
@@ -47,6 +49,18 @@ def test_automatic_reply_rejects_unsupported_numbers_and_promises():
     assert _grounding_check("Le délai est de 5 jours.", knowledge) == (False, "information_chiffree_non_sourcee")
     assert _grounding_check("La livraison est garantie.", knowledge) == (False, "promesse_non_autorisee")
     assert _grounding_check("Votre colis TRK-804 est arrivé.", [], "Colis TRK-804 : statut=ARRIVED") == (True, None)
+
+
+def test_operational_context_only_includes_sources_relevant_to_customer_question():
+    sources = [
+        {"id": "route-1", "title": "Chine vers Kinshasa", "content": "Tarif Chine Kinshasa"},
+        {"id": "route-2", "title": "Dubai vers Nairobi", "content": "Tarif Dubai Nairobi"},
+    ]
+
+    result = _relevant_operational_sources(sources, "Quel tarif Chine Kinshasa ?")
+
+    assert [item["id"] for item in result] == ["route-1"]
+    assert _relevant_operational_sources(sources, "Bonjour, merci !") == []
 
 
 def test_customer_reply_accepts_provider_text_blocks():

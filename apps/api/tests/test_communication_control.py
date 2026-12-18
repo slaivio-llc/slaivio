@@ -419,6 +419,25 @@ def test_social_recovery_rejects_mixed_social_and_business_classifier(monkeypatc
     assert diagnostics['stage'] == 'CLASSIFIER_BUSINESS'
 
 
+def test_social_recovery_does_not_silence_customer_on_unrecognized_classifier_format(monkeypatch):
+    provider_results = iter([
+        {'success': True, 'content': 'NEEDS_KNOWLEDGE|'},
+        {'success': True, 'content': 'C’est une salutation courtoise.'},
+        {'success': True, 'content': 'Bonjour ! Ravi de vous lire. Comment puis-je vous aider ?'},
+        {'success': True, 'content': 'SOCIAL — réponse naturelle à une salutation.'},
+    ])
+    monkeypatch.setattr(service, '_provider_response', lambda *args, **kwargs: next(provider_results))
+    diagnostics = {}
+
+    response = service._recover_social_response(
+        {}, 'Salut cher Agence', organization_name='Agence Test',
+        style='PROFESSIONAL', diagnostics=diagnostics,
+    )
+
+    assert response == 'Bonjour ! Ravi de vous lire. Comment puis-je vous aider ?'
+    assert diagnostics['stage'] == 'SEMANTIC_REPLY_READY'
+
+
 def test_no_reply_complaint_is_treated_as_social_without_fixed_phrase_matching(monkeypatch):
     provider_results = iter([
         {'success': True, 'content': 'NEEDS_KNOWLEDGE|'},

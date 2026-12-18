@@ -363,13 +363,17 @@ def _recover_social_response(
             return None
         verdict = _normalize_provider_text(classification["content"]).strip().strip("`").upper()
         label = re.match(r"^\s*(SOCIAL|BUSINESS)(?:\b|\s*[|:—-])", verdict)
-        # Provider outputs may include an explanation or JSON wrapper instead
-        # of a bare label. Accept only an unambiguous SOCIAL verdict.
+        # Only an explicit BUSINESS verdict blocks this safe-reply path. A
+        # malformed/verbose classifier answer must not silence the customer;
+        # the reply generator below is constrained to avoid business facts.
         has_social = re.search(r"\bSOCIAL\b", verdict) is not None
         has_business = re.search(r"\bBUSINESS\b", verdict) is not None
-        if has_business or not has_social:
-            set_stage("CLASSIFIER_BUSINESS" if has_business else "CLASSIFIER_FORMAT_INVALID")
+        if has_business:
+            set_stage("CLASSIFIER_BUSINESS")
             return None
+        classifier_unclear = not has_social
+        if classifier_unclear:
+            set_stage("CLASSIFIER_UNCLEAR_VALIDATE_REPLY")
 
         generation_prompt = (
             f"You are {organization_name}'s WhatsApp customer-service agent. "
@@ -392,9 +396,13 @@ def _recover_social_response(
         if not response:
             set_stage("REPLY_GENERATION_EMPTY")
             return None
-        # The semantic classifier already established that this message is
-        # social. A second LLM verdict on the drafted greeting was needlessly
-        # rejecting harmless replies; grounding still blocks factual claims.
+        if classifier_unclear:
+            set_stage("VALIDATING_UNCLEAR_REPLY")
+            if not _judge_social_reply(settings, message, response, history):
+                set_stage("UNCLEAR_REPLY_NOT_SOCIAL")
+                return None
+        # Explicit SOCIAL classifications are enough for this fact-free reply;
+        # an unclear classifier result was independently checked above.
         grounded, _ = _grounding_check(response, [], organization_name)
         set_stage("SEMANTIC_REPLY_READY" if grounded else "REPLY_REJECTED_BY_GROUNDING")
         return response if grounded else None
@@ -440,7 +448,9 @@ def _judge_social_reply(settings: dict, message: str, response: str, history: st
     if not result.get("success") or not result.get("content"):
         return False
     verdict = _normalize_provider_text(result["content"]).strip().strip("`").upper()
-    return bool(re.fullmatch(r"SOCIAL[\s.!]*", verdict))
+    has_social = re.search(r"\bSOCIAL\b", verdict) is not None
+    has_rejection = re.search(r"\b(OTHER|BUSINESS|NO|NOT|NON|AUTRE)\b", verdict) is not None
+    return has_social and not has_rejection
 
 
 def _judge_unmarked_reply(settings: dict, message: str, sources: str, response: str) -> bool:

@@ -454,6 +454,77 @@ def test_social_recovery_retries_when_provider_returns_empty_reply(monkeypatch):
     assert response == 'Bonjour ! Comment puis-je vous aider ?'
 
 
+def test_controlled_whatsapp_uses_one_direct_mistral_completion_for_greeting(monkeypatch):
+    settings = {
+        'enabled': True, 'provider': 'MISTRAL', 'model_name': 'mistral-large-latest',
+        'temperature': 0.2, 'max_tokens': 700, 'auto_reply_min_confidence': 0.75,
+        'pilot_use_organization_name': True,
+    }
+    monkeypatch.setattr(service, 'get_pilot_ai_settings', lambda _: settings)
+    monkeypatch.setattr(service, 'effective_ai_mode', lambda *_: 'CONTROLLED_AUTO')
+    monkeypatch.setattr(service, 'conversation_ai_context', lambda *_: {
+        'org_id': 'agency', 'source_message': 'Salut cher Agence',
+        'source_message_id': 'message-1', 'source_message_type': 'conversation',
+        'organization_name': 'Agence Test', 'recent_messages': [],
+        'customer_journey': {}, 'customer_profile': {},
+    })
+    monkeypatch.setattr(service, 'search_knowledge', lambda *args, **kwargs: [])
+    monkeypatch.setattr(service, 'parcel_operational_knowledge', lambda _: [])
+    monkeypatch.setattr(service, '_customer_safe_operational_context', lambda *_: '')
+    monkeypatch.setattr(service, 'create_ai_draft', lambda **kwargs: {'id': 'draft-1'})
+    monkeypatch.setattr(service, 'log_ai_run', lambda **kwargs: {})
+    calls = []
+
+    def generate(_settings, system_prompt, user_message, **kwargs):
+        calls.append((system_prompt, user_message, kwargs))
+        return {'success': True, 'content': 'Bonjour ! Ravi de vous lire. Comment puis-je vous aider ?'}
+
+    monkeypatch.setattr(service, '_provider_response', generate)
+
+    result = service.prepare_pilot_suggestion(
+        org_id='agency', client_phone='+123', event_key='whatsapp:message-1',
+        response_mode='CONTROLLED_AUTO',
+    )
+
+    assert result['eligible_for_auto'] is True
+    assert result['route_kind'] == 'DIRECT_MISTRAL'
+    assert result['response_text'].startswith('Bonjour !')
+    assert len(calls) == 1
+    assert 'Salut cher Agence' in calls[0][1]
+
+
+def test_controlled_whatsapp_records_actual_mistral_failure(monkeypatch):
+    settings = {
+        'enabled': True, 'provider': 'MISTRAL', 'model_name': 'mistral-large-latest',
+        'temperature': 0.2, 'max_tokens': 700, 'auto_reply_min_confidence': 0.75,
+        'pilot_use_organization_name': True,
+    }
+    monkeypatch.setattr(service, 'get_pilot_ai_settings', lambda _: settings)
+    monkeypatch.setattr(service, 'effective_ai_mode', lambda *_: 'CONTROLLED_AUTO')
+    monkeypatch.setattr(service, 'conversation_ai_context', lambda *_: {
+        'org_id': 'agency', 'source_message': 'Bonjour', 'source_message_id': 'message-2',
+        'source_message_type': 'conversation', 'organization_name': 'Agence Test',
+        'recent_messages': [], 'customer_journey': {}, 'customer_profile': {},
+    })
+    monkeypatch.setattr(service, 'search_knowledge', lambda *args, **kwargs: [])
+    monkeypatch.setattr(service, 'parcel_operational_knowledge', lambda _: [])
+    monkeypatch.setattr(service, '_customer_safe_operational_context', lambda *_: '')
+    audit = []
+    monkeypatch.setattr(service, 'log_ai_run', lambda **kwargs: audit.append(kwargs))
+    monkeypatch.setattr(service, '_provider_response', lambda *args, **kwargs: {
+        'success': False, 'status_code': 429, 'error': 'rate_limit',
+    })
+
+    result = service.prepare_pilot_suggestion(
+        org_id='agency', client_phone='+123', event_key='whatsapp:message-2',
+        response_mode='CONTROLLED_AUTO',
+    )
+
+    assert result['status'] == 'skipped'
+    assert result['reason'] == 'mistral_chat_failed'
+    assert audit[-1]['metadata']['provider_status'] == 429
+
+
 def test_no_reply_complaint_is_treated_as_social_without_fixed_phrase_matching(monkeypatch):
     provider_results = iter([
         {'success': True, 'content': 'NEEDS_KNOWLEDGE|'},

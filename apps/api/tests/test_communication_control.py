@@ -311,7 +311,7 @@ def test_no_match_rechecks_if_latest_message_is_social(monkeypatch):
 
     result = service.prepare_pilot_suggestion(org_id='agency', client_phone='+123', response_mode='CONTROLLED_AUTO')
 
-    assert result['eligible_for_auto'] is True
+    assert result['eligible_for_auto'] is True, {k: result.get(k) for k in ('response_text', 'reason', 'risk_level', 'route_kind', 'intent')}
     assert result['intent'] == service.CONVERSATIONAL_INTENT
     assert result['response_text'] == 'Bonjour ! Bienvenue chez nous. Que puis-je faire pour vous ?'
 
@@ -390,6 +390,44 @@ def test_rejected_knowledge_reply_rechecks_latest_message_as_social(monkeypatch)
     assert result['eligible_for_auto'] is True
     assert result['intent'] == service.CONVERSATIONAL_INTENT
     assert result['response_text'] == 'Bonjour ! Bienvenue chez nous. Que puis-je faire pour vous ?'
+
+
+def test_marked_generic_abstention_is_rejected_and_service_remark_gets_social_reply(monkeypatch):
+    provider_results = iter([
+        {'success': True, 'content': 'ANSWER|Je n’ai pas encore assez d’informations fiables pour vous répondre.'},
+        {'success': True, 'content': 'REVIEW'},
+        {'success': True, 'content': 'SOCIAL_RESPONSE|Désolé pour cette attente. Nous sommes bien là ; dites-moi ce que vous souhaitez savoir.'},
+    ])
+    monkeypatch.setattr(service, 'get_pilot_ai_settings', lambda _: {
+        'enabled': True, 'auto_reply_min_confidence': 0.75,
+    })
+    monkeypatch.setattr(service, 'effective_ai_mode', lambda *_: 'CONTROLLED_AUTO')
+    monkeypatch.setattr(service, 'conversation_ai_context', lambda *_: {
+        'org_id': 'agency', 'source_message': 'Salut vous ne répondez pas??',
+        'source_message_id': 'message', 'source_message_type': 'conversation',
+        'organization_name': 'Agence Test', 'recent_messages': [],
+    })
+    monkeypatch.setattr(service, '_route_customer_message', lambda *args, **kwargs: {
+        'kind': 'KNOWLEDGE', 'query': 'réponse de l’agence',
+    })
+    monkeypatch.setattr(service, '_provider_response', lambda *args, **kwargs: next(provider_results))
+    monkeypatch.setattr(service, 'search_knowledge', lambda *args, **kwargs: [
+        {'id': 'knowledge-id', 'title': 'Accueil', 'content': 'Bienvenue chez nous.', 'rank': 1.0},
+    ])
+    monkeypatch.setattr(service, 'parcel_operational_knowledge', lambda _: [])
+    monkeypatch.setattr(service, '_customer_safe_operational_context', lambda *_: '')
+    monkeypatch.setattr(service, '_parcel_qualification', lambda *args: None)
+    monkeypatch.setattr(service, 'create_ai_draft', lambda **kwargs: {'id': 'draft'})
+    monkeypatch.setattr(service, 'log_ai_run', lambda **kwargs: {})
+
+    result = service.prepare_pilot_suggestion(
+        org_id='agency', client_phone='+123', response_mode='CONTROLLED_AUTO',
+    )
+
+    assert result['eligible_for_auto'] is True, {k: result.get(k) for k in ('response_text', 'reason', 'risk_level', 'intent')}
+    assert result['intent'] == service.CONVERSATIONAL_INTENT
+    assert result['reason'] == 'interaction_conversationnelle'
+    assert result['response_text'].startswith('Désolé pour cette attente.')
 
 
 def test_audit_keeps_operational_provenance_outside_uuid_array(monkeypatch):

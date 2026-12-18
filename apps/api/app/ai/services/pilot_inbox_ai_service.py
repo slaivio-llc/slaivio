@@ -212,8 +212,8 @@ SOURCES PUBLIÉES ET AUTORISÉES
 {sources}"""
 
 
-def _compact_customer_reply(value: str, max_chars: int = 650) -> str:
-    text_value = (value or "").strip()
+def _compact_customer_reply(value, max_chars: int = 650) -> str:
+    text_value = _normalize_provider_text(value).strip()
     text_value = re.sub(r"(?m)^#{1,6}\s*", "", text_value)
     text_value = re.sub(r"\*\*(.*?)\*\*", r"\1", text_value)
     text_value = re.sub(r"\n{3,}", "\n\n", text_value)

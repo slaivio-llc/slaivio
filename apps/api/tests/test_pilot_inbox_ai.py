@@ -4,7 +4,7 @@ import pytest
 from fastapi import HTTPException
 
 from app.ai.services import pilot_inbox_ai_service as ai_service
-from app.ai.services.pilot_inbox_ai_service import _classify, _grounding_check
+from app.ai.services.pilot_inbox_ai_service import _classify, _compact_customer_reply, _grounding_check
 from app.api import ai_drafts
 from app.knowledge.repository import _search_terms
 
@@ -47,6 +47,10 @@ def test_automatic_reply_rejects_unsupported_numbers_and_promises():
     assert _grounding_check("Le délai est de 5 jours.", knowledge) == (False, "information_chiffree_non_sourcee")
     assert _grounding_check("La livraison est garantie.", knowledge) == (False, "promesse_non_autorisee")
     assert _grounding_check("Votre colis TRK-804 est arrivé.", [], "Colis TRK-804 : statut=ARRIVED") == (True, None)
+
+
+def test_customer_reply_accepts_provider_text_blocks():
+    assert _compact_customer_reply([{"type": "text", "text": "Bonjour ! Comment puis-je vous aider ?"}]) == "Bonjour ! Comment puis-je vous aider ?"
 
 
 def test_knowledge_search_keeps_useful_words_from_a_natural_question():

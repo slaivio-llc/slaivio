@@ -438,6 +438,22 @@ def test_social_recovery_does_not_silence_customer_on_unrecognized_classifier_fo
     assert diagnostics['stage'] == 'SEMANTIC_REPLY_READY'
 
 
+def test_social_recovery_retries_when_provider_returns_empty_reply(monkeypatch):
+    provider_results = iter([
+        {'success': True, 'content': 'NEEDS_KNOWLEDGE|'},
+        {'success': True, 'content': 'SOCIAL'},
+        {'success': True, 'content': None},
+        {'success': True, 'content': 'Bonjour ! Comment puis-je vous aider ?'},
+    ])
+    monkeypatch.setattr(service, '_provider_response', lambda *args, **kwargs: next(provider_results))
+
+    response = service._recover_social_response(
+        {}, 'Bonjour l’agence', organization_name='Agence Test', style='PROFESSIONAL',
+    )
+
+    assert response == 'Bonjour ! Comment puis-je vous aider ?'
+
+
 def test_no_reply_complaint_is_treated_as_social_without_fixed_phrase_matching(monkeypatch):
     provider_results = iter([
         {'success': True, 'content': 'NEEDS_KNOWLEDGE|'},

@@ -26,19 +26,26 @@ class MistralProvider(BaseLLMProvider):
             }
 
         try:
+            payload = {
+                "model": model_name,
+                "messages": messages,
+                "temperature": temperature,
+                "max_tokens": max_tokens,
+                "response_format": {"type": "text"},
+            }
+            # Large is a reasoning model and can spend a small reply budget
+            # entirely on hidden thinking tokens. Keep reasoning deliberately
+            # low for conversational support so there is room for user-facing text.
+            if model_name.lower().startswith("mistral-large"):
+                payload["reasoning_effort"] = "low"
+
             response = requests.post(
                 MISTRAL_API_URL,
                 headers={
                     "Authorization": f"Bearer {api_key}",
                     "Content-Type": "application/json",
                 },
-                json={
-                    "model": model_name,
-                    "messages": messages,
-                    "temperature": temperature,
-                    "max_tokens": max_tokens,
-                    "response_format": {"type": "text"},
-                },
+                json=payload,
                 timeout=45,
             )
             data = response.json()

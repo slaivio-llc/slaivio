@@ -690,7 +690,7 @@ def _prepare_direct_whatsapp_reply(
     user_message = render_user_prompt(settings.get("user_prompt_template") or DEFAULT_USER_PROMPT, conversation)
 
     try:
-        generated = _provider_response(settings, prompt, user_message, max_tokens=700)
+        generated = _provider_response(settings, prompt, user_message, max_tokens=1400)
     except Exception:
         generated = {"success": False, "error": "provider_exception"}
     text = _normalize_provider_text(generated.get("content")).strip().strip("`").strip()

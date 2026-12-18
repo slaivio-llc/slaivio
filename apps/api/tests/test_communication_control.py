@@ -1,11 +1,40 @@
 """Communication safety contracts; no live provider, database or outbound send."""
 import json
+from unittest.mock import Mock
 
 import pytest
 
 from app.ai.services import pilot_inbox_ai_service as service
+from app.ai.providers import mistral_provider
+from app.core.config import settings
 from app.api import inbox as inbox_api
 from app.ai.repositories.parcel_customer_journey_repository import _missing
+
+
+def test_mistral_large_uses_low_reasoning_effort_for_customer_reply(monkeypatch):
+    monkeypatch.setattr(settings, 'mistral_api_key', 'test-only')
+
+    class Response:
+        ok = True
+
+        @staticmethod
+        def json():
+            return {'choices': [{'message': {'content': [
+                {'type': 'thinking', 'thinking': 'private reasoning'},
+                {'type': 'text', 'text': 'Bonjour, comment puis-je vous aider ?'},
+            ]}, 'finish_reason': 'stop'}]}
+
+    request = Mock(return_value=Response())
+    monkeypatch.setattr(mistral_provider.requests, 'post', request)
+
+    result = mistral_provider.MistralProvider().generate(
+        messages=[{'role': 'user', 'content': 'Bonjour'}],
+        model_name='mistral-large-latest', temperature=0.2, max_tokens=1400,
+    )
+
+    payload = request.call_args.kwargs['json']
+    assert payload['reasoning_effort'] == 'low'
+    assert result['content'][1]['text'] == 'Bonjour, comment puis-je vous aider ?'
 
 
 def test_manual_draft_respects_conversation_pause_override(monkeypatch):

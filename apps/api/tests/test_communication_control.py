@@ -335,7 +335,6 @@ def test_social_recheck_uses_independent_semantic_classifier_after_router_abstai
         {'success': True, 'content': 'NEEDS_KNOWLEDGE|'},
         {'success': True, 'content': 'SOCIAL'},
         {'success': True, 'content': 'Bonjour ! Bienvenue chez nous. Comment puis-je vous aider ?'},
-        {'success': True, 'content': 'SOCIAL'},
     ])
     monkeypatch.setattr(service, '_provider_response', lambda *args, **kwargs: next(provider_results))
 
@@ -344,6 +343,42 @@ def test_social_recheck_uses_independent_semantic_classifier_after_router_abstai
     )
 
     assert response == 'Bonjour ! Bienvenue chez nous. Comment puis-je vous aider ?'
+
+
+def test_empty_knowledge_greeting_is_auto_reply_eligible_after_semantic_recovery(monkeypatch):
+    provider_results = iter([
+        {'success': True, 'content': 'NEEDS_KNOWLEDGE|'},
+        {'success': True, 'content': 'SOCIAL'},
+        {'success': True, 'content': 'Bonjour ! Bienvenue chez nous. Comment puis-je vous aider ?'},
+    ])
+    monkeypatch.setattr(service, 'get_pilot_ai_settings', lambda _: {
+        'enabled': True, 'auto_reply_min_confidence': 0.75,
+    })
+    monkeypatch.setattr(service, 'effective_ai_mode', lambda *_: 'CONTROLLED_AUTO')
+    monkeypatch.setattr(service, 'conversation_ai_context', lambda *_: {
+        'org_id': 'agency', 'source_message': 'Salut', 'source_message_id': 'message',
+        'source_message_type': 'conversation', 'organization_name': 'Agence Test',
+        'recent_messages': [],
+    })
+    monkeypatch.setattr(service, '_route_customer_message', lambda *args, **kwargs: {
+        'kind': 'KNOWLEDGE', 'query': 'Salut',
+    })
+    monkeypatch.setattr(service, '_provider_response', lambda *args, **kwargs: next(provider_results))
+    monkeypatch.setattr(service, 'search_knowledge', lambda *args, **kwargs: [])
+    monkeypatch.setattr(service, 'parcel_operational_knowledge', lambda _: [])
+    monkeypatch.setattr(service, '_customer_safe_operational_context', lambda *_: '')
+    monkeypatch.setattr(service, '_parcel_qualification', lambda *args: None)
+    monkeypatch.setattr(service, 'create_ai_draft', lambda **kwargs: {'id': 'draft'})
+    monkeypatch.setattr(service, 'log_ai_run', lambda **kwargs: {})
+
+    result = service.prepare_pilot_suggestion(
+        org_id='agency', client_phone='+123', response_mode='CONTROLLED_AUTO',
+    )
+
+    assert result['eligible_for_auto'] is True
+    assert result['intent'] == service.CONVERSATIONAL_INTENT
+    assert result['reason'] == 'interaction_conversationnelle'
+    assert result['response_text'].startswith('Bonjour !')
 
 
 def test_unmarked_natural_answer_requires_ai_support_check(monkeypatch):

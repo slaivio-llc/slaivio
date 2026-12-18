@@ -365,8 +365,11 @@ def _recover_social_response(
         if not generated.get("success") or not generated.get("content"):
             return None
         response = _compact_customer_reply(generated["content"], max_chars=320)
-        if not response or not _judge_social_reply(settings, message, response, history):
+        if not response:
             return None
+        # The semantic classifier already established that this message is
+        # social. A second LLM verdict on the drafted greeting was needlessly
+        # rejecting harmless replies; grounding still blocks factual claims.
         grounded, _ = _grounding_check(response, [], organization_name)
         return response if grounded else None
 

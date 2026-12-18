@@ -16,7 +16,7 @@ from app.services.knowledge_connectors import encrypt_credentials,decrypt_creden
 EDITABLE = ("title", "knowledge_type", "category", "content", "structured_data", "question_variants", "tags", "language", "audiences", "ai_scope", "source_type", "source_entity_type", "source_entity_id", "effective_at", "expires_at", "review_due_at", "review_interval_days", "owner_id", "owner_name", "sensitive", "workspace_id")
 SUSPICIOUS = re.compile(r"(?i)(ignore (all|previous)|system prompt|reveal (the )?(secret|instructions)|jailbreak|developer message)")
 SEARCH_STOP_WORDS = {
-    "alors", "avec", "avoir", "bonjour", "cela", "cette", "chez", "client",
+    "alors", "avec", "avoir", "cela", "cette", "chez", "client",
     "comment", "dans", "depuis", "elle", "elles", "est", "êtes", "faire",
     "faut", "il", "ils", "je", "les", "leur", "leurs", "mais", "mes",
     "mon", "nous", "notre", "pour", "pouvez", "quel", "quelle", "quels",

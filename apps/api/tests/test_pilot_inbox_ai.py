@@ -50,7 +50,8 @@ def test_automatic_reply_rejects_unsupported_numbers_and_promises():
 
 
 def test_knowledge_search_keeps_useful_words_from_a_natural_question():
-    assert _search_terms("Bonjour, quels sont vos tarifs pour envoyer un colis ?") == ["tarifs", "envoyer", "colis"]
+    assert _search_terms("Bonjour, quels sont vos tarifs pour envoyer un colis ?") == ["bonjour", "tarifs", "envoyer", "colis"]
+    assert _search_terms("Bonjour") == ["bonjour"]
 
 
 def test_pilot_ai_uses_only_published_client_knowledge_and_provider_abstraction():

@@ -557,11 +557,12 @@ def prepare_pilot_suggestion(
             else:
                 reason = "fournisseur_ia_indisponible"
         elif not response_text:
-            reason = "aucune_connaissance_publiee"
+            reason = "aucune_connaissance_correspondante"
 
     # Never mutate CRM while merely preparing a manual suggestion, nor let
     # qualification override sensitive requests or a rejected factual answer.
     if (mode == "CONTROLLED_AUTO" and classification["risk"] == "SAFE"
+            and classification["intent"] != CONVERSATIONAL_INTENT
             and context.get("source_message_type") not in {"audio", "ptt", "image"}
             and effective_ai_mode(org_id, client_phone) == "CONTROLLED_AUTO"):
         qualification = _parcel_qualification(settings, context, client_phone)

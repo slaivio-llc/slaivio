@@ -690,12 +690,24 @@ def _prepare_direct_whatsapp_reply(
     user_message = render_user_prompt(settings.get("user_prompt_template") or DEFAULT_USER_PROMPT, conversation)
 
     try:
-        generated = _provider_response(settings, prompt, user_message, max_tokens=320)
+        generated = _provider_response(settings, prompt, user_message, max_tokens=700)
     except Exception:
         generated = {"success": False, "error": "provider_exception"}
     text = _normalize_provider_text(generated.get("content")).strip().strip("`").strip()
     if not generated.get("success") or not text:
         reason = "mistral_chat_failed" if not generated.get("success") else "mistral_empty_completion"
+        raw = generated.get("raw") if isinstance(generated.get("raw"), dict) else {}
+        choices = raw.get("choices") if isinstance(raw.get("choices"), list) else []
+        choice = choices[0] if choices and isinstance(choices[0], dict) else {}
+        raw_message = choice.get("message") if isinstance(choice.get("message"), dict) else {}
+        raw_content = raw_message.get("content")
+        if isinstance(raw_content, list):
+            content_shape = ",".join(
+                str(item.get("type") or "object") if isinstance(item, dict) else type(item).__name__
+                for item in raw_content[:8]
+            )
+        else:
+            content_shape = type(raw_content).__name__
         source_ids = [str(item["id"]) for item in knowledge if item.get("source_kind") != "OPERATIONAL"]
         log_ai_run(
             org_id=org_id, client_phone=client_phone, event_key=event_key,
@@ -703,7 +715,13 @@ def _prepare_direct_whatsapp_reply(
             client_id=context.get("client_id"), dossier_id=context.get("dossier_id"),
             source_message_id=context.get("source_message_id"), intent="INFORMATION_REQUEST",
             confidence=0.0, risk_level="REVIEW", source_ids=source_ids,
-            metadata={"route_kind": "DIRECT_MISTRAL", "provider_status": generated.get("status_code")},
+            metadata={
+                "route_kind": "DIRECT_MISTRAL",
+                "provider_status": generated.get("status_code"),
+                "provider_model": generated.get("model") or raw.get("model"),
+                "provider_finish_reason": choice.get("finish_reason"),
+                "provider_content_shape": content_shape,
+            },
         )
         return {"status": "skipped", "reason": reason, "mode": "CONTROLLED_AUTO"}
 

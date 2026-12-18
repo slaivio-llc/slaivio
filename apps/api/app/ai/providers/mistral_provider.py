@@ -37,6 +37,7 @@ class MistralProvider(BaseLLMProvider):
                     "messages": messages,
                     "temperature": temperature,
                     "max_tokens": max_tokens,
+                    "response_format": {"type": "text"},
                 },
                 timeout=45,
             )

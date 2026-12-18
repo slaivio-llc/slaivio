@@ -525,6 +525,37 @@ def test_controlled_whatsapp_records_actual_mistral_failure(monkeypatch):
     assert audit[-1]['metadata']['provider_status'] == 429
 
 
+def test_mistral_text_normalizer_reads_nested_visible_content_blocks():
+    content = [
+        {'type': 'text', 'text': [{'type': 'output_text', 'text': 'Bonjour'}]},
+        {'type': 'citation', 'citation': {'url': 'https://example.test'}},
+        {'type': 'text', 'content': ' !'},
+    ]
+
+    assert service._normalize_provider_text(content) == 'Bonjour !'
+
+
+def test_provider_uses_nonzero_reply_budget_even_if_dashboard_value_is_zero(monkeypatch):
+    calls = []
+
+    class Provider:
+        def generate(self, **kwargs):
+            calls.append(kwargs)
+            return {'success': True, 'content': 'ok'}
+
+    monkeypatch.setattr(service, 'get_provider', lambda _: Provider())
+    settings = {
+        'provider': 'MISTRAL', 'model_name': 'mistral-large-latest',
+        'temperature': 0.2, 'max_tokens': 0,
+    }
+
+    service._provider_response(settings, 'system', 'message', max_tokens=320)
+    service._provider_response(settings, 'system', 'classifier', max_tokens=12)
+
+    assert calls[0]['max_tokens'] == 320
+    assert calls[1]['max_tokens'] == 12
+
+
 def test_no_reply_complaint_is_treated_as_social_without_fixed_phrase_matching(monkeypatch):
     provider_results = iter([
         {'success': True, 'content': 'NEEDS_KNOWLEDGE|'},

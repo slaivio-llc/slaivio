@@ -72,11 +72,18 @@ def _classify(message: str) -> dict:
 
 def _provider_response(settings: dict, system_prompt: str, user_message: str, *, max_tokens: int = 240) -> dict:
     provider = get_provider(settings["provider"])
+    configured_tokens = int(settings.get("max_tokens") or 0)
+    if configured_tokens <= 0:
+        configured_tokens = 700
+    # A tiny/zero dashboard value must not turn an otherwise valid chat
+    # completion into an empty answer. Short classification calls still use
+    # their smaller per-call cap (for example 12 tokens).
+    token_budget = min(max(configured_tokens, 128), max_tokens)
     return provider.generate(
         messages=[{"role": "system", "content": system_prompt}, {"role": "user", "content": user_message}],
         model_name=settings["model_name"],
         temperature=min(float(settings["temperature"]), 0.2),
-        max_tokens=min(int(settings["max_tokens"]), max_tokens),
+        max_tokens=token_budget,
     )
 
 
@@ -241,18 +248,17 @@ def _normalize_provider_text(content) -> str:
     if isinstance(content, str):
         return content
     if isinstance(content, list):
-        parts = []
-        for item in content:
-            if isinstance(item, str):
-                parts.append(item)
-            elif isinstance(item, dict):
-                text = item.get("text")
-                if isinstance(text, str):
-                    parts.append(text)
-        return "".join(parts)
+        return "".join(_normalize_provider_text(item) for item in content)
     if isinstance(content, dict):
-        text = content.get("text")
-        return text if isinstance(text, str) else ""
+        # Mistral can return text as typed content chunks instead of a single
+        # string. Recurse only through user-visible text fields; never expose
+        # reasoning or tool-call payloads to the customer.
+        for key in ("text", "output_text", "content", "value"):
+            value = content.get(key)
+            if isinstance(value, (str, list, dict)):
+                normalized = _normalize_provider_text(value)
+                if normalized:
+                    return normalized
     return ""
 
 

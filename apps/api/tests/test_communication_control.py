@@ -351,6 +351,7 @@ def test_empty_knowledge_greeting_is_auto_reply_eligible_after_semantic_recovery
         {'success': True, 'content': 'SOCIAL'},
         {'success': True, 'content': 'Bonjour ! Bienvenue chez nous. Comment puis-je vous aider ?'},
     ])
+    recovery_inputs = []
     monkeypatch.setattr(service, 'get_pilot_ai_settings', lambda _: {
         'enabled': True, 'auto_reply_min_confidence': 0.75,
     })
@@ -358,12 +359,16 @@ def test_empty_knowledge_greeting_is_auto_reply_eligible_after_semantic_recovery
     monkeypatch.setattr(service, 'conversation_ai_context', lambda *_: {
         'org_id': 'agency', 'source_message': 'Salut', 'source_message_id': 'message',
         'source_message_type': 'conversation', 'organization_name': 'Agence Test',
-        'recent_messages': [],
+        'recent_messages': [{'direction': 'inbound', 'text_body': 'Tarif Chine Kinshasa ?'}],
     })
     monkeypatch.setattr(service, '_route_customer_message', lambda *args, **kwargs: {
         'kind': 'KNOWLEDGE', 'query': 'Salut',
     })
-    monkeypatch.setattr(service, '_provider_response', lambda *args, **kwargs: next(provider_results))
+    def generate(_settings, _prompt, user_message, **_kwargs):
+        recovery_inputs.append(user_message)
+        return next(provider_results)
+
+    monkeypatch.setattr(service, '_provider_response', generate)
     monkeypatch.setattr(service, 'search_knowledge', lambda *args, **kwargs: [])
     monkeypatch.setattr(service, 'parcel_operational_knowledge', lambda _: [])
     monkeypatch.setattr(service, '_customer_safe_operational_context', lambda *_: '')
@@ -379,6 +384,7 @@ def test_empty_knowledge_greeting_is_auto_reply_eligible_after_semantic_recovery
     assert result['intent'] == service.CONVERSATIONAL_INTENT
     assert result['reason'] == 'interaction_conversationnelle'
     assert result['response_text'].startswith('Bonjour !')
+    assert all('Tarif Chine Kinshasa' not in item for item in recovery_inputs)
 
 
 def test_unmarked_natural_answer_requires_ai_support_check(monkeypatch):

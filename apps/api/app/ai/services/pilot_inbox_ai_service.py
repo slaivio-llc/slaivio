@@ -363,8 +363,12 @@ def _recover_social_response(
             return None
         verdict = _normalize_provider_text(classification["content"]).strip().strip("`").upper()
         label = re.match(r"^\s*(SOCIAL|BUSINESS)(?:\b|\s*[|:—-])", verdict)
-        if not label or label.group(1) != "SOCIAL":
-            set_stage("CLASSIFIER_BUSINESS" if label and label.group(1) == "BUSINESS" else "CLASSIFIER_FORMAT_INVALID")
+        # Provider outputs may include an explanation or JSON wrapper instead
+        # of a bare label. Accept only an unambiguous SOCIAL verdict.
+        has_social = re.search(r"\bSOCIAL\b", verdict) is not None
+        has_business = re.search(r"\bBUSINESS\b", verdict) is not None
+        if has_business or not has_social:
+            set_stage("CLASSIFIER_BUSINESS" if has_business else "CLASSIFIER_FORMAT_INVALID")
             return None
 
         generation_prompt = (

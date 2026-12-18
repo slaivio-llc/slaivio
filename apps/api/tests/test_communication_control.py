@@ -387,6 +387,38 @@ def test_empty_knowledge_greeting_is_auto_reply_eligible_after_semantic_recovery
     assert all('Tarif Chine Kinshasa' not in item for item in recovery_inputs)
 
 
+def test_social_recovery_accepts_classifier_explanation_with_clear_social_label(monkeypatch):
+    provider_results = iter([
+        {'success': True, 'content': 'NEEDS_KNOWLEDGE|'},
+        {'success': True, 'content': 'Le message relève de la catégorie SOCIAL : c’est une salutation.'},
+        {'success': True, 'content': 'Bonjour ! Comment puis-je vous aider ?'},
+    ])
+    monkeypatch.setattr(service, '_provider_response', lambda *args, **kwargs: next(provider_results))
+
+    response = service._recover_social_response(
+        {}, 'Salut cher Agence', organization_name='Agence Test', style='PROFESSIONAL',
+    )
+
+    assert response == 'Bonjour ! Comment puis-je vous aider ?'
+
+
+def test_social_recovery_rejects_mixed_social_and_business_classifier(monkeypatch):
+    provider_results = iter([
+        {'success': True, 'content': 'NEEDS_KNOWLEDGE|'},
+        {'success': True, 'content': 'SOCIAL, mais BUSINESS car le client demande un tarif.'},
+    ])
+    monkeypatch.setattr(service, '_provider_response', lambda *args, **kwargs: next(provider_results))
+    diagnostics = {}
+
+    response = service._recover_social_response(
+        {}, 'Tarif Chine Kinshasa ?', organization_name='Agence Test',
+        style='PROFESSIONAL', diagnostics=diagnostics,
+    )
+
+    assert response is None
+    assert diagnostics['stage'] == 'CLASSIFIER_BUSINESS'
+
+
 def test_no_reply_complaint_is_treated_as_social_without_fixed_phrase_matching(monkeypatch):
     provider_results = iter([
         {'success': True, 'content': 'NEEDS_KNOWLEDGE|'},

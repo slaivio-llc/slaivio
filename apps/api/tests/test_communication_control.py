@@ -387,6 +387,22 @@ def test_empty_knowledge_greeting_is_auto_reply_eligible_after_semantic_recovery
     assert all('Tarif Chine Kinshasa' not in item for item in recovery_inputs)
 
 
+def test_no_reply_complaint_is_treated_as_social_without_fixed_phrase_matching(monkeypatch):
+    provider_results = iter([
+        {'success': True, 'content': 'NEEDS_KNOWLEDGE|'},
+        {'success': True, 'content': 'SOCIAL'},
+        {'success': True, 'content': 'Désolé pour cette attente. Je suis là pour vous aider ; dites-moi ce dont vous avez besoin.'},
+    ])
+    monkeypatch.setattr(service, '_provider_response', lambda *args, **kwargs: next(provider_results))
+
+    response = service._recover_social_response(
+        {}, 'Pourquoi vous ne répondez pas ??', organization_name='Agence Test',
+        style='PROFESSIONAL',
+    )
+
+    assert response.startswith('Désolé pour cette attente.')
+
+
 def test_unmarked_natural_answer_requires_ai_support_check(monkeypatch):
     provider_results = iter([
         {'success': True, 'content': 'KNOWLEDGE_QUERY|salutation'},

@@ -358,6 +358,40 @@ def test_unmarked_natural_answer_requires_ai_support_check(monkeypatch):
     assert result['response_text'] == 'Bonjour ! Bienvenue chez nous. Comment puis-je vous aider ?'
 
 
+def test_rejected_knowledge_reply_rechecks_latest_message_as_social(monkeypatch):
+    provider_results = iter([
+        {'success': True, 'content': 'Je ne peux pas répondre à cette question.'},
+        {'success': True, 'content': 'REVIEW'},
+        {'success': True, 'content': 'SOCIAL_RESPONSE|Bonjour ! Bienvenue chez nous. Que puis-je faire pour vous ?'},
+    ])
+    monkeypatch.setattr(service, 'get_pilot_ai_settings', lambda _: {'enabled': True, 'auto_reply_min_confidence': 0.75})
+    monkeypatch.setattr(service, 'effective_ai_mode', lambda *_: 'CONTROLLED_AUTO')
+    monkeypatch.setattr(service, 'conversation_ai_context', lambda *_: {
+        'org_id': 'agency', 'source_message': 'Bonjour', 'source_message_id': 'message',
+        'source_message_type': 'conversation', 'organization_name': 'Agence Test', 'recent_messages': [
+            {'direction': 'inbound', 'text_body': 'Tarif Chine Kinshasa ?'},
+        ],
+    })
+    monkeypatch.setattr(service, '_route_customer_message', lambda *args, **kwargs: {
+        'kind': 'KNOWLEDGE', 'query': 'salutation',
+    })
+    monkeypatch.setattr(service, '_provider_response', lambda *args, **kwargs: next(provider_results))
+    monkeypatch.setattr(service, 'search_knowledge', lambda *args, **kwargs: [
+        {'id': 'knowledge-id', 'title': 'Accueil', 'content': 'Répondre gentiment au client qui salue.', 'rank': 1.0},
+    ])
+    monkeypatch.setattr(service, 'parcel_operational_knowledge', lambda _: [])
+    monkeypatch.setattr(service, '_customer_safe_operational_context', lambda *_: '')
+    monkeypatch.setattr(service, '_parcel_qualification', lambda *args: None)
+    monkeypatch.setattr(service, 'create_ai_draft', lambda **kwargs: {'id': 'draft'})
+    monkeypatch.setattr(service, 'log_ai_run', lambda **kwargs: {})
+
+    result = service.prepare_pilot_suggestion(org_id='agency', client_phone='+123', response_mode='CONTROLLED_AUTO')
+
+    assert result['eligible_for_auto'] is True
+    assert result['intent'] == service.CONVERSATIONAL_INTENT
+    assert result['response_text'] == 'Bonjour ! Bienvenue chez nous. Que puis-je faire pour vous ?'
+
+
 def test_audit_keeps_operational_provenance_outside_uuid_array(monkeypatch):
     from app.ai.repositories import pilot_inbox_ai_repository as repository
     captured = {}

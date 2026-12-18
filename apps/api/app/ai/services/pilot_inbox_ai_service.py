@@ -535,6 +535,7 @@ def prepare_pilot_suggestion(
                 style=style,
                 sources=sources,
             )
+            prompt += "\n\nBefore replying, decide whether the published sources actually answer the customer's latest request. Return exactly ANSWER| followed by a natural, direct customer reply only when the sources support it. If they do not, return exactly NEEDS_REVIEW| followed by a short reason. Never put a generic fallback or request for clarification after ANSWER|. Do not expose these markers to the customer."
             recent = "\n".join(
                 f"{'Client' if item['direction'] == 'inbound' else 'Entreprise'} : {item.get('text_body') or '[pièce jointe]'}"
                 for item in context.get("recent_messages", [])[-6:]
@@ -549,14 +550,22 @@ def prepare_pilot_suggestion(
                 render_user_prompt(settings.get("user_prompt_template") or DEFAULT_USER_PROMPT, user_context),
             )
             if generated.get("success") and generated.get("content"):
-                response_text = _compact_customer_reply(generated["content"])
-                grounded, grounding_reason = _grounding_check(response_text, knowledge, operational_context)
-                if not knowledge and not operational_context:
-                    grounded, grounding_reason = False, "aucune_connaissance_publiee"
-                classification["risk"] = "SAFE" if grounded else "REVIEW"
-                reason = ("donnees_operationnelles" if operational_context else "connaissance_publiee") if grounded else grounding_reason
-                retrieval_score = max((float(item.get("rank") or 0) for item in knowledge), default=1.0 if operational_context else 0.0)
-                confidence = min(0.98, 0.55 + (0.45 * retrieval_score)) if grounded else 0.6
+                generated_text = _normalize_provider_text(generated["content"]).strip().strip("`").strip()
+                if re.match(r"^NEEDS_REVIEW\s*\|", generated_text, re.IGNORECASE):
+                    classification["risk"] = "REVIEW"
+                    reason = "reponse_non_etayee"
+                elif not re.match(r"^ANSWER\s*\|", generated_text, re.IGNORECASE):
+                    classification["risk"] = "REVIEW"
+                    reason = "reponse_ia_non_classee"
+                else:
+                    response_text = _compact_customer_reply(re.sub(r"^ANSWER\s*\|\s*", "", generated_text, count=1, flags=re.IGNORECASE))
+                    grounded, grounding_reason = _grounding_check(response_text, knowledge, operational_context)
+                    if not knowledge and not operational_context:
+                        grounded, grounding_reason = False, "aucune_connaissance_correspondante"
+                    classification["risk"] = "SAFE" if grounded else "REVIEW"
+                    reason = ("donnees_operationnelles" if operational_context else "connaissance_publiee") if grounded else grounding_reason
+                    retrieval_score = max((float(item.get("rank") or 0) for item in knowledge), default=1.0 if operational_context else 0.0)
+                    confidence = min(0.98, 0.55 + (0.45 * retrieval_score)) if grounded else 0.6
             else:
                 reason = "fournisseur_ia_indisponible"
         elif not response_text:

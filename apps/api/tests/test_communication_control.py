@@ -215,12 +215,77 @@ def test_rejected_answer_cannot_be_promoted_by_qualification(monkeypatch):
     monkeypatch.setattr(service, 'search_knowledge', lambda *args, **kwargs: [
         {'id': 'knowledge', 'title': 'Délai', 'content': 'Délai : 12 jours', 'rank': 1}])
     monkeypatch.setattr(service, 'parcel_operational_knowledge', lambda _: [])
-    monkeypatch.setattr(service, '_provider_response', lambda *args, **kwargs: {'success': True, 'content': 'Dans 5 jours.'})
+    monkeypatch.setattr(service, '_provider_response', lambda *args, **kwargs: {'success': True, 'content': 'ANSWER|Dans 5 jours.'})
     monkeypatch.setattr(service, '_parcel_qualification', lambda *args: pytest.fail('Rejected answer cannot qualify'))
     monkeypatch.setattr(service, 'log_ai_run', lambda **kwargs: {})
     result = service.prepare_pilot_suggestion(org_id='agency', client_phone='+123', response_mode='CONTROLLED_AUTO')
     assert not result['eligible_for_auto']
     assert result['reason'] == 'information_chiffree_non_sourcee'
+
+
+def test_ai_abstention_with_published_knowledge_is_not_auto_sent(monkeypatch):
+    provider_results = iter([
+        {'success': True, 'content': 'KNOWLEDGE_QUERY|tarif Chine Kinshasa'},
+        {'success': True, 'content': [{'type': 'text', 'text': 'NEEDS_REVIEW|La source ne précise pas le tarif demandé.'}]},
+    ])
+    prompts = []
+    monkeypatch.setattr(service, 'get_pilot_ai_settings', lambda _: {
+        'enabled': True, 'pilot_response_mode': 'CONTROLLED_AUTO',
+        'auto_reply_min_confidence': 0.75,
+    })
+    monkeypatch.setattr(service, 'effective_ai_mode', lambda *_: 'CONTROLLED_AUTO')
+    monkeypatch.setattr(service, 'conversation_ai_context', lambda *_: {
+        'org_id': 'agency', 'source_message': 'Tarif Chine Kinshasa ?',
+        'source_message_id': 'message', 'source_message_type': 'conversation',
+        'organization_name': 'Agence Test', 'recent_messages': [],
+    })
+    def generate(_settings, system_prompt, _message, **_kwargs):
+        prompts.append(system_prompt)
+        return next(provider_results)
+
+    monkeypatch.setattr(service, '_provider_response', generate)
+    monkeypatch.setattr(service, 'search_knowledge', lambda *args, **kwargs: [
+        {'id': 'knowledge-id', 'title': 'Tarif Chine Kinshasa',
+         'content': 'Consultez notre équipe pour le tarif.', 'rank': 1.0},
+    ])
+    monkeypatch.setattr(service, 'parcel_operational_knowledge', lambda _: [])
+    monkeypatch.setattr(service, 'log_ai_run', lambda **kwargs: {})
+    monkeypatch.setattr(service, 'create_ai_draft', lambda **kwargs: pytest.fail('Uncertain auto answer must not be queued as sendable'))
+
+    result = service.prepare_pilot_suggestion(
+        org_id='agency', client_phone='+123', response_mode='CONTROLLED_AUTO',
+    )
+
+    assert result['eligible_for_auto'] is False
+    assert result['risk_level'] == 'REVIEW'
+    assert result['reason'] == 'reponse_non_etayee'
+    assert 'ANSWER|' in prompts[-1]
+    assert 'NEEDS_REVIEW|' in prompts[-1]
+
+
+def test_unclassified_generated_fallback_is_never_auto_sent(monkeypatch):
+    monkeypatch.setattr(service, 'get_pilot_ai_settings', lambda _: {'enabled': True, 'auto_reply_min_confidence': 0.75})
+    monkeypatch.setattr(service, 'effective_ai_mode', lambda *_: 'CONTROLLED_AUTO')
+    monkeypatch.setattr(service, 'conversation_ai_context', lambda *_: {
+        'org_id': 'agency', 'source_message': 'Bonjour', 'source_message_id': 'message',
+        'source_message_type': 'conversation', 'organization_name': 'Agence Test', 'recent_messages': [],
+    })
+    monkeypatch.setattr(service, '_route_customer_message', lambda *args, **kwargs: {'kind': 'KNOWLEDGE', 'query': 'bonjour'})
+    monkeypatch.setattr(service, 'search_knowledge', lambda *args, **kwargs: [
+        {'id': 'knowledge-id', 'title': 'Accueil', 'content': 'Bienvenue chez nous.', 'rank': 1.0},
+    ])
+    monkeypatch.setattr(service, 'parcel_operational_knowledge', lambda _: [])
+    monkeypatch.setattr(service, '_provider_response', lambda *args, **kwargs: {
+        'success': True, 'content': 'Je n’ai pas encore assez d’informations fiables pour vous répondre. Pouvez-vous préciser votre demande ?',
+    })
+    monkeypatch.setattr(service, 'log_ai_run', lambda **kwargs: {})
+    monkeypatch.setattr(service, 'create_ai_draft', lambda **kwargs: pytest.fail('Unclassified fallback must not be sent'))
+
+    result = service.prepare_pilot_suggestion(org_id='agency', client_phone='+123', response_mode='CONTROLLED_AUTO')
+
+    assert result['eligible_for_auto'] is False
+    assert result['risk_level'] == 'REVIEW'
+    assert result['reason'] == 'reponse_ia_non_classee'
 
 
 def test_audit_keeps_operational_provenance_outside_uuid_array(monkeypatch):

@@ -520,6 +520,7 @@ def test_controlled_whatsapp_uses_one_direct_mistral_completion_for_greeting(mon
     assert result['response_text'].startswith('Bonjour !')
     assert len(calls) == 1
     assert 'Salut cher Agence' in calls[0][1]
+    assert 'explicitement demandée' in calls[0][0]
 
 
 def test_controlled_whatsapp_records_actual_mistral_failure(monkeypatch):

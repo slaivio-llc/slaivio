@@ -182,12 +182,12 @@ def _replace_chunks(conn, item):
     for idx,chunk in enumerate(chunks): conn.execute(text("insert into knowledge_chunks(org_id,knowledge_id,chunk_index,content,metadata) values(:o,:k,:i,:c,cast(:m as jsonb))"),{"o":item["org_id"],"k":item["id"],"i":idx,"c":chunk,"m":json.dumps({"title":item["title"],"language":item["language"]})})
 
 
-def search(org_id, query, channel, language="FR", workspace_id=None, limit=8):
+def search(org_id, query, channel, language="FR", workspace_id=None, limit=8, semantic=True):
     scope = "('CLIENT','BOTH')" if channel in ("CLIENT","WHATSAPP") else "('INTERNAL','BOTH')"
     audience = "PUBLIC" if channel in ("CLIENT","WHATSAPP") else None
     terms = _search_terms(query)
     web_query = " OR ".join(terms)
-    params={"o":org_id,"q":query,"terms":terms,"web_query":web_query,"term_count":max(1,len(terms)),"lang":language.upper(),"w":workspace_id,"limit":min(limit,20),"aud":audience}
+    params={"o":org_id,"q":query,"terms":terms,"web_query":web_query,"term_count":max(1,len(terms)),"lang":language.upper() if language else None,"w":workspace_id,"limit":min(limit,20),"aud":audience}
     sql=f"""
       select e.id,e.reference,e.title,e.category,e.content,e.source_type,
              e.source_entity_type,e.source_entity_id,e.updated_at,
@@ -219,7 +219,7 @@ def search(org_id, query, channel, language="FR", workspace_id=None, limit=8):
         ) token_matches
       ) matches
       where e.org_id=:o and e.status='PUBLISHED' and e.ai_scope in {scope}
-        and e.sensitive=false and e.language=:lang
+        and e.sensitive=false and (:lang is null or e.language=:lang)
         and (e.workspace_id is null or e.workspace_id=:w)
         and (e.effective_at is null or e.effective_at<=now())
         and (e.expires_at is null or e.expires_at>now())
@@ -247,6 +247,8 @@ def search(org_id, query, channel, language="FR", workspace_id=None, limit=8):
               limit 1
             """), {"o": org_id, "knowledge_id": item["id"], "web_query": web_query}).scalar()
             item["matched_content"] = matched or item["content"]
+    if not semantic:
+        return lexical
     try:
         vectors=embed_texts([query])
         if not vectors:
@@ -256,7 +258,7 @@ def search(org_id, query, channel, language="FR", workspace_id=None, limit=8):
         return lexical
     vector_literal="["+",".join(str(float(x)) for x in vector)+"]"
     with engine.connect() as conn:
-        semantic=[_dict(r) for r in conn.execute(text(f"select e.id,e.reference,e.title,e.category,e.content,e.source_type,e.source_entity_type,e.source_entity_id,e.updated_at,1-(e.embedding<=>cast(:embedding as vector)) rank from knowledge_entries e where e.org_id=:o and e.status='PUBLISHED' and e.ai_scope in {scope} and e.sensitive=false and e.language=:lang and e.embedding is not null and (e.workspace_id is null or e.workspace_id=:w) and (e.effective_at is null or e.effective_at<=now()) and (e.expires_at is null or e.expires_at>now()) and (e.review_due_at is null or e.review_due_at>now()) and (:aud is null or :aud=any(e.audiences)) and 1-(e.embedding<=>cast(:embedding as vector)) >= 0.55 order by e.embedding<=>cast(:embedding as vector) limit :limit"),{**params,"embedding":vector_literal}).fetchall()]
+        semantic=[_dict(r) for r in conn.execute(text(f"select e.id,e.reference,e.title,e.category,e.content,e.source_type,e.source_entity_type,e.source_entity_id,e.updated_at,1-(e.embedding<=>cast(:embedding as vector)) rank from knowledge_entries e where e.org_id=:o and e.status='PUBLISHED' and e.ai_scope in {scope} and e.sensitive=false and (:lang is null or e.language=:lang) and e.embedding is not null and (e.workspace_id is null or e.workspace_id=:w) and (e.effective_at is null or e.effective_at<=now()) and (e.expires_at is null or e.expires_at>now()) and (e.review_due_at is null or e.review_due_at>now()) and (:aud is null or :aud=any(e.audiences)) and 1-(e.embedding<=>cast(:embedding as vector)) >= 0.55 order by e.embedding<=>cast(:embedding as vector) limit :limit"),{**params,"embedding":vector_literal}).fetchall()]
     for item in semantic:
         item["matched_content"] = item["content"]
     merged={str(x["id"]):x for x in semantic};merged.update({str(x["id"]):x for x in lexical});return sorted(merged.values(),key=lambda x:float(x.get("rank") or 0),reverse=True)[:limit]

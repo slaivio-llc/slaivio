@@ -204,7 +204,8 @@ Comprends l'intention du dernier message malgré les fautes, abréviations, form
 Pour une salutation, un remerciement ou un échange social, réponds naturellement sans exiger de source ni ajouter de fait métier.
 Pour toute question sur l'agence, ses services ou ses opérations, utilise uniquement les faits pertinents explicitement présents dans les SOURCES.
 Si les SOURCES ne répondent pas à la question, n'invente rien : demande une seule précision utile si elle peut débloquer la réponse, sinon indique brièvement que l'équipe doit confirmer.
-Réponds directement en 2 à 4 phrases courtes et au maximum 80 mots.
+Parle comme un conseiller humain sur WhatsApp : chaleureux, simple et professionnel, sans formule toute faite ni ton administratif.
+Réponds d'abord au besoin précis, en 1 à 3 phrases courtes et au maximum 60 mots. Ne répète pas le bonjour ou le nom du client à chaque message ; adapte-toi au ton et à la langue du dernier message.
 N’utilise ni titre, ni tableau, ni long préambule, ni format Markdown.
 Ne recopie pas toute la source et ne répète pas la question du client.
 N’invente aucun prix, délai, statut, promesse ou information manquante.
@@ -700,18 +701,21 @@ def _prepare_direct_whatsapp_reply(
     """One retrieval + one Mistral answer for ordinary WhatsApp text."""
     message = context["source_message"]
     language = (context.get("preferred_language") or "FR").upper()
-    knowledge_by_id: dict[str, dict] = {}
-    for item in search_knowledge(org_id, message, "WHATSAPP", language=language, limit=5):
-        knowledge_by_id[str(item["id"])] = item
-    if len(knowledge_by_id) < 3:
-        for search_language in dict.fromkeys(("FR", "EN")):
-            if search_language == language:
-                continue
-            for item in search_knowledge(org_id, message, "WHATSAPP", language=search_language, limit=5):
-                knowledge_by_id.setdefault(str(item["id"]), item)
-    published_knowledge = sorted(
-        knowledge_by_id.values(), key=lambda item: float(item.get("rank") or 0), reverse=True,
-    )[:5]
+    published_knowledge = search_knowledge(
+        org_id, message, "WHATSAPP", language=language, limit=5, semantic=False,
+    )
+    strongest_lexical_rank = max(
+        (float(item.get("rank") or 0) for item in published_knowledge), default=0,
+    )
+    if strongest_lexical_rank < 0.35:
+        semantic_knowledge = search_knowledge(
+            org_id, message, "WHATSAPP", language=None, limit=5,
+        )
+        knowledge_by_id = {str(item["id"]): item for item in semantic_knowledge}
+        knowledge_by_id.update({str(item["id"]): item for item in published_knowledge})
+        published_knowledge = sorted(
+            knowledge_by_id.values(), key=lambda item: float(item.get("rank") or 0), reverse=True,
+        )[:5]
     operational_knowledge = _relevant_operational_sources(
         parcel_operational_knowledge(org_id), message,
     )

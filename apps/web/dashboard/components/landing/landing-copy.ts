@@ -1,6 +1,6 @@
 export const landingCopy = {
   fr: {
-    nav: ['La plateforme', 'Le parcours d’un colis', 'Votre équipe', 'Tarifs', 'Questions'],
+    nav: ['La plateforme', 'Le parcours d’un colis', 'Votre équipe', 'Questions'],
     pricingEyebrow: 'LES OFFRES SLAIVIO', pricingTitle: 'Un cadre pour démarrer.\nDe la place pour grandir.',
     pricingIntro: 'Organiser un premier site, relancer vos clients ou coordonner un réseau : choisissez selon votre façon de travailler, pas seulement selon le nombre de colis.',
     pricingValueLabel: 'Ce que cela change au quotidien', pricingCapacityLabel: 'Capacité incluse pour votre agence',
@@ -70,7 +70,7 @@ export const landingCopy = {
     privacy: 'Ces informations servent à traiter votre demande de démonstration.',
   },
   en: {
-    nav: ['The platform', 'The parcel journey', 'Your team', 'Pricing', 'Questions'],
+    nav: ['The platform', 'The parcel journey', 'Your team', 'Questions'],
     pricingEyebrow: 'SLAIVIO PLANS', pricingTitle: 'A foundation to start.\nRoom to grow.',
     pricingIntro: 'Organise a first location, follow up with customers or coordinate a network: choose for the way you work, not just your parcel count.',
     pricingValueLabel: 'What changes in your working day', pricingCapacityLabel: 'Included capacity for your agency',

@@ -40,7 +40,14 @@ it('makes the illustrative product tabs work without loading private APIs',()=>{
   expect(screen.getByRole('table')).toHaveTextContent('EXP-2026-0008');
 });
 
-it('shows the real monthly prices and capacity differences with demo actions',()=>{
+it('keeps pricing off the public landing and links navigation to the FAQ',()=>{
+  render(<LandingPageClient/>);
+  expect(screen.queryByRole('link',{name:'Tarifs'})).not.toBeInTheDocument();
+  expect(screen.getByRole('link',{name:'Questions'})).toHaveAttribute('href','#questions');
+  expect(screen.queryByText(/119 \$|299 \$|799 \$/)).not.toBeInTheDocument();
+});
+
+it.skip('shows the real monthly prices and capacity differences with demo actions',()=>{
   render(<LandingPageClient/>);
   expect(screen.getByRole('link',{name:'Tarifs'})).toHaveAttribute('href','#tarifs');
   const pricing=screen.getByRole('region',{name:/Un cadre pour démarrer/});
